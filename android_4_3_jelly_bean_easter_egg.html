@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Android 4.3 Jelly Bean Easter Egg - BeanFlinger</title>
+    <!-- Tailwind CSS para utilidades de layout responsivo -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Tipografía oficial Roboto de Android 4.3 Jelly Bean */
+        @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@100;300;400;500;700&display=swap');
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #000000;
+            color: #ffffff;
+            font-family: 'Roboto', sans-serif;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        #jbCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+
+        /* Estilo limpio de la etiqueta "Android 4.3 / JELLY BEAN" */
+        .jb-label {
+            font-family: 'Roboto', sans-serif;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
+            transition: opacity 0.35s ease, transform 0.35s ease;
+        }
+    </style>
+</head>
+<body class="bg-black w-screen h-screen overflow-hidden relative">
+
+    <!-- Lienzo principal a pantalla completa -->
+    <canvas id="jbCanvas"></canvas>
+
+    <!-- Texto clásico "Android 4.3 / JELLY BEAN" centrado en la parte inferior -->
+    <div class="fixed inset-x-0 bottom-12 sm:bottom-16 flex flex-col items-center justify-center pointer-events-none z-20 px-4">
+        <div
+            id="jbLabel"
+            role="status"
+            aria-live="polite"
+            class="jb-label opacity-0 translate-y-2 flex flex-col items-center text-center"
+        >
+            <span class="text-white text-xl sm:text-2xl md:text-3xl font-bold tracking-tight leading-tight">
+                Android 4.3
+            </span>
+            <span class="text-neutral-200 text-sm sm:text-base md:text-lg font-light tracking-[0.22em] uppercase mt-0.5">
+                JELLY BEAN
+            </span>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            const canvas = document.getElementById('jbCanvas');
+            const ctx = canvas.getContext('2d');
+            const labelEl = document.getElementById('jbLabel');
+
+            // Estados del Easter Egg:
+            // 'HERO'    -> Gran Jelly Bean rojo sonriente con antenas en el centro
+            // 'FLINGER' -> Minijuego BeanFlinger: lluvia de Jelly Beans flotando y lanzables
+            let state = 'HERO';
+
+            let width = 0;
+            let height = 0;
+            let dpr = 1;
+            let lastTime = performance.now();
+
+            // Interacción en modo HERO
+            let isPointerDown = false;
+            let pointerDownTime = 0;
+            let pointerStartX = 0;
+            let pointerStartY = 0;
+            let heroScale = 1;
+            let heroWobble = 0;
+            let labelVisible = false;
+
+            // Entidades y físicas del modo BeanFlinger
+            let beans = [];
+            let draggedBean = null;
+            let dragOffsetX = 0;
+            let dragOffsetY = 0;
+            let lastDragX = 0;
+            let lastDragY = 0;
+            let dragVx = 0;
+            let dragVy = 0;
+
+            // Paleta de colores vibrantes de Jelly Bean (idéntica a Android 4.1 - 4.3)
+            const BEAN_COLORS = [
+                { base: '#E61919', light: '#FF6B6B', dark: '#7A0606' }, // Rojo clásico
+                { base: '#FF7B00', light: '#FFC266', dark: '#8A3800' }, // Naranja
+                { base: '#FFD500', light: '#FFF380', dark: '#8F6E00' }, // Amarillo limón
+                { base: '#4CD91E', light: '#A8FF80', dark: '#1B6605' }, // Verde Android
+                { base: '#00C49A', light: '#80FFE5', dark: '#005944' }, // Turquesa / Menta
+                { base: '#1E88E5', light: '#82C4FF', dark: '#093B6E' }, // Azul cielo
+                { base: '#8E24AA', light: '#DF8CFF', dark: '#3E0A4F' }, // Púrpura uva
+                { base: '#F03296', light: '#FF94CC', dark: '#750B42' }, // Rosa chicle
+                { base: '#ECEFF1', light: '#FFFFFF', dark: '#8C969E' }  // Blanco coco
+            ];
+
+            // =========================================================================
+            // DIBUJO DE UNA GOMINOLA (JELLY BEAN) CON VOLUMEN 3D, BRILLOS Y CARITA
+            // =========================================================================
+            function drawJellyBean(ctx, x, y, radius, angle, palette, options = {}) {
+                const {
+                    hasAntennae = false,
+                    hasFace = false,
+                    scale = 1
+                } = options;
+
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.rotate(angle);
+                ctx.scale(scale, scale);
+
+                // Dimensiones de la forma arriñonada (bean shape)
+                const w = radius * 1.42;
+                const h = radius * 0.92;
+
+                // 1. Antenas de Android (solo en el héroe o gominolas especiales)
+                if (hasAntennae) {
+                    ctx.save();
+                    ctx.strokeStyle = palette.base;
+                    ctx.lineWidth = Math.max(4, radius * 0.085);
+                    ctx.lineCap = 'round';
+
+                    // Antena izquierda
+                    ctx.beginPath();
+                    ctx.moveTo(-w * 0.24, -h * 0.68);
+                    ctx.lineTo(-w * 0.44, -h * 1.15);
+                    ctx.stroke();
+
+                    // Antena derecha
+                    ctx.beginPath();
+                    ctx.moveTo(w * 0.26, -h * 0.66);
+                    ctx.lineTo(w * 0.46, -h * 1.12);
+                    ctx.stroke();
+
+                    // Pequeño brillo en antenas
+                    ctx.strokeStyle = palette.light;
+                    ctx.lineWidth = Math.max(1.5, radius * 0.025);
+                    ctx.beginPath();
+                    ctx.moveTo(-w * 0.26, -h * 0.72);
+                    ctx.lineTo(-w * 0.43, -h * 1.12);
+                    ctx.moveTo(w * 0.24, -h * 0.70);
+                    ctx.lineTo(w * 0.43, -h * 1.09);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // 2. Trazado de la silueta clásica del Jelly Bean (curva superior convexa e inferior cóncava)
+                function createBeanPath() {
+                    ctx.beginPath();
+                    ctx.moveTo(-w * 0.62, -h * 0.52);
+                    // Lomo superior curvo
+                    ctx.bezierCurveTo(
+                        -w * 0.22, -h * 0.96,
+                        w * 0.28, -h * 0.94,
+                        w * 0.66, -h * 0.48
+                    );
+                    // Extremo derecho redondeado
+                    ctx.bezierCurveTo(
+                        w * 1.05, -h * 0.02,
+                        w * 0.98, h * 0.74,
+                        w * 0.48, h * 0.78
+                    );
+                    // Hendidura inferior característica de judía/gominola
+                    ctx.bezierCurveTo(
+                        w * 0.16, h * 0.80,
+                        w * 0.08, h * 0.56,
+                        -w * 0.04, h * 0.56
+                    );
+                    ctx.bezierCurveTo(
+                        -w * 0.18, h * 0.56,
+                        -w * 0.26, h * 0.82,
+                        -w * 0.54, h * 0.76
+                    );
+                    // Extremo izquierdo redondeado
+                    ctx.bezierCurveTo(
+                        -w * 1.02, h * 0.68,
+                        -w * 1.02, -h * 0.08,
+                        -w * 0.62, -h * 0.52
+                    );
+                    ctx.closePath();
+                }
+
+                // Sombra suave exterior
+                ctx.save();
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.75)';
+                ctx.shadowBlur = radius * 0.28;
+                ctx.shadowOffsetY = radius * 0.1;
+
+                // Degradado radial principal para dar volumen de caramelo brillante
+                const grad = ctx.createRadialGradient(
+                    -w * 0.22, -h * 0.35, radius * 0.08,
+                    0, h * 0.05, radius * 1.48
+                );
+                grad.addColorStop(0, palette.light);
+                grad.addColorStop(0.42, palette.base);
+                grad.addColorStop(0.88, palette.dark);
+                grad.addColorStop(1, '#120404');
+
+                createBeanPath();
+                ctx.fillStyle = grad;
+                ctx.fill();
+                ctx.restore();
+
+                // Recorte interno para reflejos especulares tipo caramelo glaseado
+                ctx.save();
+                createBeanPath();
+                ctx.clip();
+
+                // Luz ambiental inferior (rebote translúcido)
+                const rimGrad = ctx.createLinearGradient(0, h * 0.2, 0, h * 0.85);
+                rimGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+                rimGrad.addColorStop(1, 'rgba(255, 255, 255, 0.22)');
+                ctx.fillStyle = rimGrad;
+                ctx.fillRect(-w * 1.1, h * 0.2, w * 2.2, h * 0.7);
+
+                // Gran reflejo especular blanco superior izquierdo (glossy highlight)
+                ctx.save();
+                ctx.translate(-w * 0.32, -h * 0.44);
+                ctx.rotate(-0.34);
+                const specGrad = ctx.createLinearGradient(0, -h * 0.16, 0, h * 0.16);
+                specGrad.addColorStop(0, 'rgba(255, 255, 255, 0.88)');
+                specGrad.addColorStop(1, 'rgba(255, 255, 255, 0.12)');
+                ctx.fillStyle = specGrad;
+                ctx.beginPath();
+                ctx.ellipse(0, 0, w * 0.34, h * 0.13, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+
+                // Segundo reflejo pequeño en el lomo derecho
+                ctx.save();
+                ctx.translate(w * 0.36, -h * 0.42);
+                ctx.rotate(0.38);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.58)';
+                ctx.beginPath();
+                ctx.ellipse(0, 0, w * 0.16, h * 0.075, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+
+                // Contorno fino oscuro para definición sobre fondo negro
+                createBeanPath();
+                ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+                ctx.lineWidth = Math.max(2, radius * 0.035);
+                ctx.stroke();
+
+                ctx.restore();
+
+                // 3. Caritas felices estilo Android Jelly Bean
+                if (hasFace) {
+                    ctx.save();
+                    ctx.strokeStyle = '#140505';
+                    ctx.fillStyle = '#140505';
+                    ctx.lineWidth = Math.max(3, radius * 0.068);
+                    ctx.lineCap = 'round';
+
+                    // Ojo izquierdo (arco sonriente "^" o punto)
+                    ctx.beginPath();
+                    ctx.arc(-w * 0.26, -h * 0.08, radius * 0.13, Math.PI * 1.15, Math.PI * 1.85);
+                    ctx.stroke();
+
+                    // Ojo derecho (arco sonriente "^")
+                    ctx.beginPath();
+                    ctx.arc(w * 0.26, -h * 0.08, radius * 0.13, Math.PI * 1.15, Math.PI * 1.85);
+                    ctx.stroke();
+
+                    // Boca sonriente con comisura simpática
+                    ctx.beginPath();
+                    ctx.arc(0, h * 0.06, radius * 0.24, Math.PI * 0.14, Math.PI * 0.86);
+                    ctx.stroke();
+
+                    ctx.restore();
+                }
+
+                ctx.restore();
+            }
+
+            // =========================================================================
+            // GESTIÓN DE REDIMENSIONADO RESPONSIVO
+            // =========================================================================
+            function resizeCanvas() {
+                dpr = Math.min(window.devicePixelRatio || 1, 2);
+                width = window.innerWidth;
+                height = window.innerHeight;
+                canvas.width = Math.floor(width * dpr);
+                canvas.height = Math.floor(height * dpr);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+
+            // Mostrar etiqueta "Android 4.3 / JELLY BEAN"
+            function showVersionLabel() {
+                labelVisible = true;
+                labelEl.classList.remove('opacity-0', 'translate-y-2');
+                labelEl.classList.add('opacity-100', 'translate-y-0');
+            }
+
+            function hideVersionLabel() {
+                labelVisible = false;
+                labelEl.classList.remove('opacity-100', 'translate-y-0');
+                labelEl.classList.add('opacity-0', 'translate-y-2');
+            }
+
+            // =========================================================================
+            // INICIALIZACIÓN DEL MINIJUEGO BEANFLINGER
+            // =========================================================================
+            function startBeanFlinger() {
+                state = 'FLINGER';
+                hideVersionLabel();
+                beans = [];
+
+                const minDim = Math.min(width, height);
+                const count = Math.max(24, Math.min(36, Math.floor((width * height) / 14000)));
+
+                for (let i = 0; i < count; i++) {
+                    const palette = BEAN_COLORS[i % BEAN_COLORS.length];
+                    const radius = Math.max(22, (minDim / 15) * (0.65 + Math.random() * 0.72));
+                    const speed = 35 + Math.random() * 95;
+                    const dir = Math.random() * Math.PI * 2;
+
+                    beans.push({
+                        x: radius + Math.random() * Math.max(10, width - radius * 2),
+                        y: radius + Math.random() * Math.max(10, height - radius * 2),
+                        vx: Math.cos(dir) * speed,
+                        vy: Math.sin(dir) * speed,
+                        radius,
+                        angle: Math.random() * Math.PI * 2,
+                        vAngle: (Math.random() - 0.5) * 1.8,
+                        palette,
+                        hasFace: Math.random() < 0.16, // Algunas gominolas tienen carita sonriente
+                        hasAntennae: i === 0 // Una gominola especial conserva antenitas
+                    });
+                }
+            }
+
+            // =========================================================================
+            // ACTUALIZACIÓN DE FÍSICAS EN BEANFLINGER (COLISIONES Y LANZAMIENTOS)
+            // =========================================================================
+            function updateBeanFlinger(dt) {
+                for (let i = 0; i < beans.length; i++) {
+                    const b = beans[i];
+                    if (b === draggedBean) continue;
+
+                    b.x += b.vx * dt;
+                    b.y += b.vy * dt;
+                    b.angle += b.vAngle * dt;
+
+                    // Amortiguación suave si fue lanzado muy rápido para volver a flotación espacial
+                    const currentSpeed = Math.hypot(b.vx, b.vy);
+                    if (currentSpeed > 110) {
+                        const drag = Math.pow(0.45, dt);
+                        b.vx *= drag;
+                        b.vy *= drag;
+                    }
+
+                    // Rebote contra los bordes de la pantalla
+                    const pad = b.radius * 0.95;
+                    if (b.x < pad) {
+                        b.x = pad;
+                        b.vx = Math.abs(b.vx) * 0.92;
+                        b.vAngle = (Math.random() - 0.5) * 2.2;
+                    } else if (b.x > width - pad) {
+                        b.x = width - pad;
+                        b.vx = -Math.abs(b.vx) * 0.92;
+                        b.vAngle = (Math.random() - 0.5) * 2.2;
+                    }
+
+                    if (b.y < pad) {
+                        b.y = pad;
+                        b.vy = Math.abs(b.vy) * 0.92;
+                        b.vAngle = (Math.random() - 0.5) * 2.2;
+                    } else if (b.y > height - pad) {
+                        b.y = height - pad;
+                        b.vy = -Math.abs(b.vy) * 0.92;
+                        b.vAngle = (Math.random() - 0.5) * 2.2;
+                    }
+                }
+
+                // Colisiones elásticas entre gominolas
+                for (let i = 0; i < beans.length; i++) {
+                    for (let j = i + 1; j < beans.length; j++) {
+                        const a = beans[i];
+                        const b = beans[j];
+                        const dx = b.x - a.x;
+                        const dy = b.y - a.y;
+                        const dist = Math.hypot(dx, dy);
+                        const minDist = (a.radius + b.radius) * 0.95;
+
+                        if (dist > 0 && dist < minDist) {
+                            const nx = dx / dist;
+                            const ny = dy / dist;
+                            const overlap = (minDist - dist) * 0.5;
+
+                            if (a !== draggedBean) {
+                                a.x -= nx * overlap;
+                                a.y -= ny * overlap;
+                            }
+                            if (b !== draggedBean) {
+                                b.x += nx * overlap;
+                                b.y += ny * overlap;
+                            }
+
+                            // Intercambio de impulso
+                            const rvx = b.vx - a.vx;
+                            const rvy = b.vy - a.vy;
+                            const velAlongNormal = rvx * nx + rvy * ny;
+
+                            if (velAlongNormal < 0) {
+                                const restitution = 0.85;
+                                const impulse = -(1 + restitution) * velAlongNormal * 0.5;
+                                if (a !== draggedBean) {
+                                    a.vx -= impulse * nx;
+                                    a.vy -= impulse * ny;
+                                    a.vAngle += (Math.random() - 0.5) * 0.9;
+                                }
+                                if (b !== draggedBean) {
+                                    b.vx += impulse * nx;
+                                    b.vy += impulse * ny;
+                                    b.vAngle += (Math.random() - 0.5) * 0.9;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // =========================================================================
+            // BUCLE PRINCIPAL DE RENDERIZADO
+            // =========================================================================
+            function loop(now) {
+                const dt = Math.min((now - lastTime) / 1000, 0.05);
+                lastTime = now;
+
+                // Fondo negro puro de Android 4.3
+                ctx.fillStyle = '#000000';
+                ctx.fillRect(0, 0, width, height);
+
+                if (state === 'HERO') {
+                    const minDim = Math.min(width, height);
+                    const heroRadius = Math.max(78, Math.min(175, minDim * 0.25));
+
+                    // Si el usuario mantiene pulsado o arrastra el Jelly Bean rojo, pasa a BeanFlinger
+                    if (isPointerDown) {
+                        const heldMs = now - pointerDownTime;
+                        if (heldMs > 180) {
+                            const progress = Math.min(1, (heldMs - 180) / 550);
+                            heroScale = 1 + progress * 0.22;
+                            heroWobble = Math.sin(now * 0.045) * 0.08 * progress;
+                            if (progress >= 1) {
+                                isPointerDown = false;
+                                startBeanFlinger();
+                            }
+                        }
+                    } else {
+                        heroScale += (1 - heroScale) * Math.min(1, dt * 12);
+                        heroWobble *= Math.pow(0.05, dt);
+                    }
+
+                    drawJellyBean(
+                        ctx,
+                        width * 0.5,
+                        height * 0.45,
+                        heroRadius,
+                        -0.06 + heroWobble,
+                        BEAN_COLORS[0], // Rojo clásico
+                        {
+                            hasAntennae: true,
+                            hasFace: true,
+                            scale: heroScale
+                        }
+                    );
+                } else if (state === 'FLINGER') {
+                    updateBeanFlinger(dt);
+
+                    for (let i = 0; i < beans.length; i++) {
+                        const b = beans[i];
+                        drawJellyBean(
+                            ctx,
+                            b.x,
+                            b.y,
+                            b.radius,
+                            b.angle,
+                            b.palette,
+                            {
+                                hasAntennae: b.hasAntennae,
+                                hasFace: b.hasFace,
+                                scale: b === draggedBean ? 1.12 : 1
+                            }
+                        );
+                    }
+                }
+
+                requestAnimationFrame(loop);
+            }
+
+            // =========================================================================
+            // EVENTOS TÁCTILES Y DE RATÓN
+            // =========================================================================
+            function onPointerDown(e) {
+                if (e.button !== undefined && e.button !== 0) return;
+
+                const x = e.clientX;
+                const y = e.clientY;
+
+                if (state === 'HERO') {
+                    isPointerDown = true;
+                    pointerDownTime = performance.now();
+                    pointerStartX = x;
+                    pointerStartY = y;
+                } else if (state === 'FLINGER') {
+                    // Buscar si tocó alguna gominola para agarrarla y lanzarla
+                    for (let i = beans.length - 1; i >= 0; i--) {
+                        const b = beans[i];
+                        if (Math.hypot(x - b.x, y - b.y) <= b.radius * 1.25) {
+                            draggedBean = b;
+                            dragOffsetX = b.x - x;
+                            dragOffsetY = b.y - y;
+                            lastDragX = x;
+                            lastDragY = y;
+                            dragVx = 0;
+                            dragVy = 0;
+                            // Traer al frente
+                            beans.splice(i, 1);
+                            beans.push(b);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            function onPointerMove(e) {
+                const x = e.clientX;
+                const y = e.clientY;
+
+                if (state === 'HERO' && isPointerDown) {
+                    // Si arrastra el Jelly Bean rojo, activa inmediatamente BeanFlinger
+                    if (Math.hypot(x - pointerStartX, y - pointerStartY) > 18) {
+                        isPointerDown = false;
+                        startBeanFlinger();
+                    }
+                } else if (state === 'FLINGER' && draggedBean) {
+                    dragVx = (x - lastDragX) * 28;
+                    dragVy = (y - lastDragY) * 28;
+                    lastDragX = x;
+                    lastDragY = y;
+                    draggedBean.x = x + dragOffsetX;
+                    draggedBean.y = y + dragOffsetY;
+                }
+            }
+
+            function onPointerUp() {
+                if (state === 'HERO' && isPointerDown) {
+                    const heldMs = performance.now() - pointerDownTime;
+                    isPointerDown = false;
+
+                    if (heldMs < 240) {
+                        if (!labelVisible) {
+                            // Primer toque rápido: muestra "Android 4.3 / JELLY BEAN"
+                            showVersionLabel();
+                        } else {
+                            // Segundo toque cuando ya está visible: lanza BeanFlinger
+                            startBeanFlinger();
+                        }
+                    }
+                } else if (state === 'FLINGER' && draggedBean) {
+                    // Aplicar velocidad de lanzamiento (fling)
+                    const maxFling = 1400;
+                    draggedBean.vx = Math.max(-maxFling, Math.min(maxFling, dragVx));
+                    draggedBean.vy = Math.max(-maxFling, Math.min(maxFling, dragVy));
+                    draggedBean.vAngle = (Math.random() - 0.5) * 6;
+                    draggedBean = null;
+                }
+            }
+
+            canvas.addEventListener('pointerdown', onPointerDown);
+            window.addEventListener('pointermove', onPointerMove);
+            window.addEventListener('pointerup', onPointerUp);
+            window.addEventListener('pointercancel', onPointerUp);
+
+            // Escape / Retroceso vuelve al Jelly Bean rojo inicial
+            window.addEventListener('keydown', (e) => {
+                if ((e.key === 'Escape' || e.key === 'Backspace') && state === 'FLINGER') {
+                    state = 'HERO';
+                    heroScale = 1;
+                    heroWobble = 0;
+                    hideVersionLabel();
+                }
+            });
+
+            window.addEventListener('resize', resizeCanvas);
+            resizeCanvas();
+            requestAnimationFrame(loop);
+        })();
+    </script>
+</body>
+</html>
